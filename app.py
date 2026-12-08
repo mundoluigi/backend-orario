@@ -211,6 +211,59 @@ def voice_assistant():
     })
 
 
+# ---------------------------------------------------------------------------
+# ALEXA: riceve le richieste della skill "Orario Scolastico" e riusa /assistant
+# ---------------------------------------------------------------------------
+def _alexa_risposta(testo, chiudi=True):
+    return jsonify({
+        "version": "1.0",
+        "response": {
+            "outputSpeech": {"type": "PlainText", "text": testo},
+            "shouldEndSession": chiudi
+        }
+    })
+
+
+@app.route('/alexa', methods=['POST'])
+def alexa():
+    dati = request.get_json(silent=True) or {}
+    richiesta = dati.get('request', {})
+    tipo = richiesta.get('type')
+
+    if tipo == 'LaunchRequest':
+        return _alexa_risposta(
+            "Ciao! Chiedimi che materie hai in un giorno, ad esempio: che materie ho lunedì.",
+            chiudi=False
+        )
+
+    if tipo == 'IntentRequest':
+        intent = richiesta.get('intent', {})
+        nome = intent.get('name')
+
+        if nome == 'ChiediOrarioIntent':
+            giorno = (intent.get('slots', {}).get('giorno', {}).get('value') or '').strip()
+            query = f"orario {giorno}" if giorno else "orario domani"
+            with app.test_client() as client:
+                risposta = client.post('/assistant', json={'query': query})
+                testo = (risposta.get_json() or {}).get('reply', "Non sono riuscito a leggere l'orario.")
+            testo = testo.replace('(', '').replace(')', '')
+            return _alexa_risposta(testo)
+
+        if nome == 'ChiediCompitiIntent':
+            return _alexa_risposta("I compiti non sono ancora collegati. Per ora posso dirti l'orario.")
+
+        if nome == 'AMAZON.HelpIntent':
+            return _alexa_risposta(
+                "Puoi dire: che materie ho lunedì, oppure che materie ho venerdì.",
+                chiudi=False
+            )
+
+        if nome in ('AMAZON.StopIntent', 'AMAZON.CancelIntent'):
+            return _alexa_risposta("A presto!")
+
+    return _alexa_risposta("Non ho capito, puoi riprovare?", chiudi=False)
+
+
 @app.route('/', methods=['GET', 'POST', 'OPTIONS'])
 def index():
     if request.method == 'OPTIONS':
